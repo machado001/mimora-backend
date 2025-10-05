@@ -1,0 +1,66 @@
+services:
+  db:
+    image: postgres:16
+    container_name: mimora-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mimora}
+      POSTGRES_USER: ${POSTGRES_USER:-mimora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mimora}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app-dev:
+    image: maven:3.9-eclipse-temurin-24
+    container_name: mimora-app-dev
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - ${HOME}/.m2:/root/.m2
+    command: mvn -Dspring-boot.run.profiles=dev spring-boot:run
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "8080:8080"
+    profiles: ["dev"]
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mimora-app:latest
+    container_name: mimora-app
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-mimora}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-mimora}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-mimora}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["prod"]
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: mimora-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
+    ports:
+      - "5050:80"
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["dev"]
+
+volumes:
+  db-data:
